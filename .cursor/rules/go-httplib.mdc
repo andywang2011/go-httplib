@@ -1,0 +1,15 @@
+---
+description: go-httplib 库修改约定（出站 HTTP 客户端，5 个上层 SDK 依赖）
+globs:
+  - "go-httplib/**/*"
+---
+
+# go-httplib
+
+事实源 [CLAUDE.md](../../CLAUDE.md)；通用规范 [docs/GO_LIBS.md](../../../docs/GO_LIBS.md)。
+
+- 仅依赖 go-logging；被 go-alipay / go-aliyun / go-okta / go-tavily / go-wechat 依赖，改前查调用方。
+- 入口：`NewClient(...Option)` / `NewClientFromConfig` / `NewTransport` / `NewDebugTransport`。
+- 行为契约（不可破坏）：默认只打元数据；body 日志须显式 debug + maxBodyBytes 截断；未初始化 logging 时请求仍成功、日志静默。
+- 约束：构造带超时、body 上限默认 4 MiB、无 viper/环境变量/Fatal；不映射调用方业务错误码。
+- 变更流程：实现 → httptest 覆盖边界 → doc.go/example/README/CHANGELOG 同步 → 提醒人打 tag。
