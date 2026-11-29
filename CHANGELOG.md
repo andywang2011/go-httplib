@@ -5,7 +5,8 @@
 
 ### Added
 
-- AI agent scaffolding (CLAUDE.md, AGENTS.md, .claude skill, .agents, .cursor rule).
+- AI agent scaffolding
+- Bump go-logging to v0.3.1. (CLAUDE.md, AGENTS.md, .claude skill, .agents, .cursor rule).
 
 ## [0.2.0] - 2026-11-07
 
