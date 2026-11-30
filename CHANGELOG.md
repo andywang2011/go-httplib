@@ -1,6 +1,27 @@
 # Changelog
 
 
+## [Unreleased]
+
+## [0.2.2] - 2026-11-30
+
+
+### Added
+
+- `SafeTransport` / `NewSafeClient` / `WithSafeTransport` with optional host allowlist, post-DNS private/link-local/loopback/metadata IP blocking, and max-3 redirect re-validation.
+- Injectable `Logger` interface (`WithLogger` / `ClientConfig.Logger`); default still uses `go-logging.FromContext`.
+
+### Security
+
+- Debug body logs run through `logging.DefaultRedactor` (JSON key redaction; non-JSON bodies omitted).
+- Header redaction now uses `logging.DefaultSensitiveHeaders`.
+- SSRF hardening via SafeTransport (see Added).
+
+### Changed
+
+- When Transport is nil, clone `http.DefaultTransport` instead of sharing the global pointer.
+
+
 ## [{ver}] - 2026-11-29
 
 ### Added

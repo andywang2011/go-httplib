@@ -122,7 +122,7 @@ func (s *spyRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestTransport_MetadataMode_DoesNotConsumeRequestBodyBeforeInner(t *testing.T) {
 	spy := &spyRoundTripper{}
-	rt := newLogTransport(spy, 0)
+	rt := newLogTransport(spy, 0, nil)
 	client := &http.Client{Transport: rt}
 
 	body := strings.NewReader("payload-bytes")
@@ -144,7 +144,7 @@ func TestTransport_MetadataMode_DoesNotConsumeRequestBodyBeforeInner(t *testing.
 
 func TestTransport_DebugMode_ReadsAndRestoresBodies(t *testing.T) {
 	spy := &spyRoundTripper{}
-	rt := newLogTransport(spy, 100)
+	rt := newLogTransport(spy, 100, nil)
 	client := &http.Client{Transport: rt}
 
 	req, err := http.NewRequest(http.MethodPost, "https://example.test/path", strings.NewReader("hello"))
@@ -209,7 +209,7 @@ func TestRequestLogMeta_RedactsSensitiveQuery(t *testing.T) {
 
 func TestTransport_BodyLogMode_StillRoundTripsWithSensitiveQuery(t *testing.T) {
 	spy := &spyRoundTripper{}
-	client := &http.Client{Transport: newLogTransport(spy, 100)}
+	client := &http.Client{Transport: newLogTransport(spy, 100, nil)}
 	req, err := http.NewRequest(http.MethodPost, "https://example.test/p?access_token=zzz", strings.NewReader("hi"))
 	if err != nil {
 		t.Fatal(err)

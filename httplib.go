@@ -2,7 +2,9 @@ package httplib
 
 import (
 	"bytes"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,28 +34,31 @@ type clientSettings struct {
 	timeout         time.Duration
 	transport       http.RoundTripper
 	maxBodyLogBytes int // 0: metadata-only logs (no body read)
+	logger          Logger
+	safe            *SafeConfig
 }
 
 type transport struct {
 	base            http.RoundTripper
 	maxBodyLogBytes int
+	logger          Logger
 }
 
 func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	begin := time.Now()
-	opt := logging.AttrOption{StartTime: &begin, EncryptStatus: logging.EncryptStatusDefault}
+	log := resolveLogger(t.logger)
 
 	if t.maxBodyLogBytes <= 0 {
-		return t.roundTripMetadataOnly(req, opt)
+		return t.roundTripMetadataOnly(req, log, begin)
 	}
-	return t.roundTripWithBodyLog(req, opt)
+	return t.roundTripWithBodyLog(req, log, begin)
 }
 
-func (t *transport) roundTripMetadataOnly(req *http.Request, opt logging.AttrOption) (*http.Response, error) {
+func (t *transport) roundTripMetadataOnly(req *http.Request, log Logger, begin time.Time) (*http.Response, error) {
 	input := requestLogMeta(req)
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
-		logging.FromContext(req.Context()).ErrorL("api log: "+logLabel(req), input, err, opt)
+		log.ErrorL(req.Context(), "api log: "+logLabel(req), input, err, begin)
 		return resp, err
 	}
 	out := map[string]any{
@@ -62,11 +67,11 @@ func (t *transport) roundTripMetadataOnly(req *http.Request, opt logging.AttrOpt
 		"body_log_bytes": 0,
 		"body_log_trunc": false,
 	}
-	logging.FromContext(req.Context()).Info("api log: "+logLabel(req), input, out, opt)
+	log.Info(req.Context(), "api log: "+logLabel(req), input, out, begin)
 	return resp, nil
 }
 
-func (t *transport) roundTripWithBodyLog(req *http.Request, opt logging.AttrOption) (*http.Response, error) {
+func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin time.Time) (*http.Response, error) {
 	cap := t.maxBodyLogBytes
 	input := requestLogMeta(req)
 	var rb []byte
@@ -74,7 +79,7 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, opt logging.AttrOpti
 		var err error
 		rb, err = io.ReadAll(io.LimitReader(req.Body, int64(cap)+1))
 		if err != nil {
-			logging.FromContext(req.Context()).ErrorL("api log: "+logLabel(req), input, err, opt)
+			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, err, begin)
 			return nil, err
 		}
 		_ = req.Body.Close()
@@ -83,22 +88,22 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, opt logging.AttrOpti
 			rb = rb[:cap]
 		}
 		req.Body = io.NopCloser(bytes.NewReader(rb))
-		input["body"] = logging.Compress(rb, cap)
+		input["body"] = redactLoggedBody(rb, cap)
 		input["body_truncated"] = trunc
 	} else {
-		input["body"] = logging.Compress(nil, cap)
+		input["body"] = redactLoggedBody(nil, cap)
 	}
 
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
-		logging.FromContext(req.Context()).ErrorL("api log: "+logLabel(req), input, err, opt)
+		log.ErrorL(req.Context(), "api log: "+logLabel(req), input, err, begin)
 		return resp, err
 	}
 	if resp != nil && resp.Body != nil {
 		b, rerr := io.ReadAll(io.LimitReader(resp.Body, int64(cap)+1))
 		if rerr != nil {
 			_ = resp.Body.Close()
-			logging.FromContext(req.Context()).ErrorL("api log: "+logLabel(req), input, rerr, opt)
+			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, rerr, begin)
 			return resp, rerr
 		}
 		_ = resp.Body.Close()
@@ -107,14 +112,14 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, opt logging.AttrOpti
 			b = b[:cap]
 		}
 		resp.Body = io.NopCloser(bytes.NewReader(b))
-		logging.FromContext(req.Context()).Info("api log: "+logLabel(req), input, map[string]any{
-			"body":           logging.Compress(b, cap),
+		log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{
+			"body":           redactLoggedBody(b, cap),
 			"body_truncated": trunc,
 			"status":         resp.StatusCode,
-		}, opt)
+		}, begin)
 		return resp, nil
 	}
-	logging.FromContext(req.Context()).Info("api log: "+logLabel(req), input, map[string]any{"status": resp.StatusCode}, opt)
+	log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{"status": resp.StatusCode}, begin)
 	return resp, nil
 }
 
@@ -162,89 +167,148 @@ func redactQuery(q url.Values) url.Values {
 	return out
 }
 
-var sensitiveHeaderKeys = map[string]struct{}{
-	"authorization": {}, "cookie": {}, "x-api-key": {}, "proxy-authorization": {},
+func redactLoggedBody(b []byte, cap int) string {
+	compressed := logging.Compress(b, cap)
+	return bodyRedactor.RedactJSONBody(compressed)
 }
+
+var bodyRedactor = logging.NewDefaultRedactor()
 
 func redactHeaders(h http.Header) http.Header {
 	if h == nil {
 		return nil
 	}
-	out := make(http.Header, len(h))
-	for k, vs := range h {
-		lk := strings.ToLower(k)
-		if _, bad := sensitiveHeaderKeys[lk]; bad {
-			out[k] = []string{"***"}
-			continue
+	redacted := bodyRedactor.RedactHeaders(h)
+	out := make(http.Header, len(redacted))
+	for k, v := range redacted {
+		switch s := v.(type) {
+		case string:
+			out[k] = []string{s}
+		case []string:
+			out[k] = s
+		default:
+			out[k] = []string{fmt.Sprint(s)}
 		}
-		out[k] = vs
 	}
 	return out
+}
+
+// cloneDefaultTransport returns an independent copy of http.DefaultTransport when possible.
+func cloneDefaultTransport() *http.Transport {
+	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
+		return dt.Clone()
+	}
+	return &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          100,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
+}
+
+func defaultBaseTransport() http.RoundTripper {
+	return cloneDefaultTransport()
 }
 
 // NewClient returns an HTTP client with a logging RoundTripper; body logging is off by default.
 func NewClient(options ...Option) *Client {
 	s := &clientSettings{
 		timeout:         defaultTimeout,
-		transport:       http.DefaultTransport,
+		transport:       defaultBaseTransport(),
 		maxBodyLogBytes: 0,
 	}
 	for _, opt := range options {
 		opt(s)
 	}
-	return &Client{
-		Timeout:   s.timeout,
-		Transport: newLogTransport(s.transport, s.maxBodyLogBytes),
+	base := s.transport
+	if base == nil {
+		base = defaultBaseTransport()
 	}
+	var safeRT *safeTransport
+	if s.safe != nil {
+		base = NewSafeTransport(base, *s.safe)
+		safeRT = asSafeTransport(base)
+	}
+	c := &Client{
+		Timeout:   s.timeout,
+		Transport: newLogTransport(base, s.maxBodyLogBytes, s.logger),
+	}
+	if safeRT != nil {
+		c.CheckRedirect = safeRT.checkRedirect(safeRT.cfg.MaxRedirects)
+	}
+	return c
+}
+
+// NewSafeClient returns a client with SSRF protections (SafeTransport + redirect re-validation).
+func NewSafeClient(cfg SafeConfig, options ...Option) *Client {
+	opts := make([]Option, 0, len(options)+1)
+	opts = append(opts, WithSafeTransport(cfg))
+	opts = append(opts, options...)
+	return NewClient(opts...)
 }
 
 // ClientConfig is a structured alternative to functional options for NewClientFromConfig.
 type ClientConfig struct {
 	// Timeout is the client request timeout (default 3s when zero).
 	Timeout time.Duration
-	// Transport is the base RoundTripper (http.DefaultTransport when nil).
+	// Transport is the base RoundTripper (cloned DefaultTransport when nil).
 	Transport http.RoundTripper
 	// MaxBodyLogBytes is 0 for metadata-only logs; >0 enables truncated body logging.
 	MaxBodyLogBytes int
+	// Logger overrides the default go-logging.FromContext adapter when set.
+	Logger Logger
+	// Safe enables SSRF protections when non-nil.
+	Safe *SafeConfig
 }
 
 // NewClientFromConfig builds a Client from cfg.
 func NewClientFromConfig(cfg ClientConfig) *Client {
-	rt := cfg.Transport
-	if rt == nil {
-		rt = http.DefaultTransport
-	}
-	timeout := defaultTimeout
+	opts := make([]Option, 0, 4)
 	if cfg.Timeout > 0 {
-		timeout = cfg.Timeout
+		opts = append(opts, WithTimeout(cfg.Timeout))
 	}
-	return &Client{
-		Timeout:   timeout,
-		Transport: newLogTransport(rt, cfg.MaxBodyLogBytes),
+	if cfg.Transport != nil {
+		opts = append(opts, withRoundTripper(cfg.Transport))
 	}
+	if cfg.MaxBodyLogBytes > 0 {
+		opts = append(opts, WithMaxBodyLogBytes(cfg.MaxBodyLogBytes))
+	}
+	if cfg.Logger != nil {
+		opts = append(opts, WithLogger(cfg.Logger))
+	}
+	if cfg.Safe != nil {
+		opts = append(opts, WithSafeTransport(*cfg.Safe))
+	}
+	return NewClient(opts...)
 }
 
 // NewTransport wraps tsp with metadata-only outbound logging (no body buffering).
 func NewTransport(tsp http.RoundTripper) http.RoundTripper {
 	if tsp == nil {
-		tsp = http.DefaultTransport
+		tsp = defaultBaseTransport()
 	}
-	return newLogTransport(tsp, 0)
+	return newLogTransport(tsp, 0, nil)
 }
 
 // NewDebugTransport wraps tsp with truncated request/response body logging (maxBodyBytes, or DefaultMaxBodyLogBytes when <=0).
 func NewDebugTransport(tsp http.RoundTripper, maxBodyBytes int) http.RoundTripper {
 	if tsp == nil {
-		tsp = http.DefaultTransport
+		tsp = defaultBaseTransport()
 	}
 	if maxBodyBytes <= 0 {
 		maxBodyBytes = DefaultMaxBodyLogBytes
 	}
-	return newLogTransport(tsp, maxBodyBytes)
+	return newLogTransport(tsp, maxBodyBytes, nil)
 }
 
-func newLogTransport(tsp http.RoundTripper, maxBodyLogBytes int) http.RoundTripper {
-	return &transport{base: tsp, maxBodyLogBytes: maxBodyLogBytes}
+func newLogTransport(tsp http.RoundTripper, maxBodyLogBytes int, logger Logger) http.RoundTripper {
+	return &transport{base: tsp, maxBodyLogBytes: maxBodyLogBytes, logger: logger}
 }
 
 // WithTimeout sets the client request timeout.
@@ -265,11 +329,34 @@ func WithTransport(t *http.Transport) Option {
 	}
 }
 
+func withRoundTripper(t http.RoundTripper) Option {
+	return func(s *clientSettings) {
+		if t != nil {
+			s.transport = t
+		}
+	}
+}
+
 // WithMaxBodyLogBytes enables truncated body logging when n > 0; 0 keeps metadata-only logs.
 func WithMaxBodyLogBytes(n int) Option {
 	return func(s *clientSettings) {
 		if n > 0 {
 			s.maxBodyLogBytes = n
 		}
+	}
+}
+
+// WithLogger sets the Logger used by the logging RoundTripper.
+func WithLogger(l Logger) Option {
+	return func(s *clientSettings) {
+		s.logger = l
+	}
+}
+
+// WithSafeTransport wraps the base transport with SSRF protections and configures redirect limits.
+func WithSafeTransport(cfg SafeConfig) Option {
+	return func(s *clientSettings) {
+		c := cfg
+		s.safe = &c
 	}
 }
