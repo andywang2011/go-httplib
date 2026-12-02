@@ -3,6 +3,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Body logging (`WithMaxBodyLogBytes`, `NewDebugTransport`) no longer alters traffic (S-067). Only a sample of at most N bytes is copied for the log; the request is sent and the response is returned in full, `ContentLength` is unchanged, and the caller's `*http.Request` is no longer mutated. Previously a body larger than the limit was cut to N bytes, so the client failed with `http: ContentLength=16 with Body length 4` or the caller received a truncated response. `body_truncated` still reports that the log sample is shorter than the body.
+
 ### Security
 
 - Query-string redaction in request logs now uses the same rules as the go-logging body redactor (S-047): `client_secret`, `api_key`, `code` and every other default sensitive field are masked, case-insensitively. Requires the go-logging release that adds `DefaultRedactor.RedactQuery`.
