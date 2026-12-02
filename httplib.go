@@ -146,23 +146,22 @@ func requestLogMeta(req *http.Request) map[string]any {
 	return m
 }
 
-var sensitiveQueryKeys = map[string]struct{}{
-	"access_token": {}, "token": {}, "key": {}, "secret": {}, "password": {}, "refresh_token": {},
-}
+// legacySensitiveQueryKeys are exact-name keys that predate the shared redactor
+// and are too generic to be substring rules ("key").
+var legacySensitiveQueryKeys = map[string]struct{}{"key": {}}
 
 // redactQuery masks sensitive query values regardless of body logging mode.
+// It uses the same rules as the body redactor (substring and whole-key lists in
+// go-logging, including client_secret, api_key and code) plus legacySensitiveQueryKeys.
 func redactQuery(q url.Values) url.Values {
 	if q == nil {
 		return nil
 	}
-	out := make(url.Values, len(q))
-	for k, vs := range q {
-		lk := strings.ToLower(k)
-		if _, bad := sensitiveQueryKeys[lk]; bad {
+	out := bodyRedactor.RedactQuery(q)
+	for k := range out {
+		if _, bad := legacySensitiveQueryKeys[strings.ToLower(k)]; bad {
 			out[k] = []string{"***"}
-			continue
 		}
-		out[k] = vs
 	}
 	return out
 }

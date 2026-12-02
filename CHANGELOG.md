@@ -3,6 +3,10 @@
 
 ## [Unreleased]
 
+### Security
+
+- Query-string redaction in request logs now uses the same rules as the go-logging body redactor (S-047): `client_secret`, `api_key`, `code` and every other default sensitive field are masked, case-insensitively. Requires the go-logging release that adds `DefaultRedactor.RedactQuery`.
+
 ## [0.2.2] - 2026-11-30
 
 
