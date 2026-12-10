@@ -9,6 +9,7 @@
 
 ### Security
 
+- `SafeTransport` / `NewSafeClient` no longer use a proxy (including `HTTP_PROXY` / `HTTPS_PROXY`): through a proxy the dial-time IP check never saw the target. Deployments that must go through an egress proxy set the new `SafeConfig.AllowProxy`.
 - Query-string redaction in request logs now uses the same rules as the go-logging body redactor (S-047): `client_secret`, `api_key`, `code` and every other default sensitive field are masked, case-insensitively. Requires the go-logging release that adds `DefaultRedactor.RedactQuery`.
 
 ## [0.2.2] - 2026-11-30

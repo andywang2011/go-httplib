@@ -26,6 +26,11 @@ type SafeConfig struct {
 	MaxRedirects int
 	// Resolver overrides DNS resolution (tests). Nil uses net.DefaultResolver.
 	Resolver HostResolver
+	// AllowProxy keeps the base transport's proxy (by default HTTP_PROXY /
+	// HTTPS_PROXY). A proxy resolves the target itself, so the dial-time IP check
+	// then only sees the proxy address and no longer defends against DNS
+	// rebinding. The proxy address must also pass that check.
+	AllowProxy bool
 }
 
 type safeTransport struct {
@@ -36,7 +41,8 @@ type safeTransport struct {
 
 // NewSafeTransport wraps base with SSRF checks (host allowlist, blocked IP ranges after DNS).
 // When base is nil, a clone of http.DefaultTransport is used. When base is *http.Transport,
-// DialContext is wrapped so each dial re-validates resolved IPs (DNS rebinding defense).
+// DialContext is wrapped so each dial re-validates resolved IPs (DNS rebinding defense)
+// and its Proxy is cleared unless cfg.AllowProxy is set.
 func NewSafeTransport(base http.RoundTripper, cfg SafeConfig) http.RoundTripper {
 	cfg = normalizeSafeConfig(cfg)
 	if base == nil {
@@ -49,6 +55,9 @@ func NewSafeTransport(base http.RoundTripper, cfg SafeConfig) http.RoundTripper 
 	}
 	if ht, ok := base.(*http.Transport); ok {
 		cloned := ht.Clone()
+		if !cfg.AllowProxy {
+			cloned.Proxy = nil
+		}
 		parent := cloned.DialContext
 		if parent == nil {
 			parent = (&net.Dialer{
