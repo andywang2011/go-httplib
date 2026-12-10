@@ -3,6 +3,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Outbound log lines no longer set `AttrOption.EncryptStatus` (removed from go-logging).
+
 ### Fixed
 
 - Body logging (`WithMaxBodyLogBytes`, `NewDebugTransport`) no longer alters traffic (S-067). Only a sample of at most N bytes is copied for the log; the request is sent and the response is returned in full, `ContentLength` is unchanged, and the caller's `*http.Request` is no longer mutated. Previously a body larger than the limit was cut to N bytes, so the client failed with `http: ContentLength=16 with Body length 4` or the caller received a truncated response. `body_truncated` still reports that the log sample is shorter than the body.

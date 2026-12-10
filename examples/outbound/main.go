@@ -12,9 +12,8 @@ import (
 
 func main() {
 	if err := logging.SetupFromConfig(logging.Config{
-		Output:      logging.OutputFmt,
-		AESDisabled: true,
-		AsyncSync:   true,
+		Output:    logging.OutputFmt,
+		AsyncSync: true,
 	}); err != nil {
 		panic(err)
 	}
