@@ -3,6 +3,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
 ### Security
 
 - The safe client also blocks `0.0.0.0/8` and `255.255.255.255` (P2 B14).
