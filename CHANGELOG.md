@@ -3,6 +3,11 @@
 
 ## [Unreleased]
 
+### Security
+
+- The safe client also blocks `0.0.0.0/8` and `255.255.255.255` (P2 B14).
+- The `js_code` query parameter is redacted in request logs (P2 B38).
+
 ### Changed
 
 - Outbound log lines no longer set `AttrOption.EncryptStatus` (removed from go-logging).

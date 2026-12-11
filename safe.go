@@ -140,6 +140,10 @@ func isBlockedIP(ip net.IP) bool {
 		return true
 	}
 	if ip4 := ip.To4(); ip4 != nil {
+		// "this network" 0.0.0.0/8 and limited broadcast
+		if ip4[0] == 0 || ip4.Equal(net.IPv4bcast) {
+			return true
+		}
 		// CGNAT / shared address space (RFC 6598)
 		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
 			return true

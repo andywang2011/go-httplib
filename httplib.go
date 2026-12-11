@@ -158,8 +158,9 @@ func requestLogMeta(req *http.Request) map[string]any {
 }
 
 // legacySensitiveQueryKeys are exact-name keys that predate the shared redactor
-// and are too generic to be substring rules ("key").
-var legacySensitiveQueryKeys = map[string]struct{}{"key": {}}
+// and are too generic to be substring rules ("key"), plus the mini program
+// login code.
+var legacySensitiveQueryKeys = map[string]struct{}{"key": {}, "js_code": {}}
 
 // redactQuery masks sensitive query values regardless of body logging mode.
 // It uses the same rules as the body redactor (substring and whole-key lists in
