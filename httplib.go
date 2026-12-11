@@ -71,24 +71,41 @@ func (t *transport) roundTripMetadataOnly(req *http.Request, log Logger, begin t
 	return resp, nil
 }
 
+// peekBody reads at most n+1 bytes of body to build a log sample. It returns
+// the sample (at most n bytes), whether the body is longer than n, and a
+// ReadCloser that still yields the complete original stream (sample first, then
+// the unread rest), so logging never changes what is sent or returned.
+func peekBody(body io.ReadCloser, n int) (sample []byte, truncated bool, whole io.ReadCloser, err error) {
+	head, err := io.ReadAll(io.LimitReader(body, int64(n)+1))
+	if err != nil {
+		_ = body.Close()
+		return nil, false, nil, err
+	}
+	truncated = len(head) > n
+	sample = head
+	if truncated {
+		sample = head[:n]
+	}
+	whole = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), body), body}
+	return sample, truncated, whole, nil
+}
+
 func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin time.Time) (*http.Response, error) {
 	cap := t.maxBodyLogBytes
 	input := requestLogMeta(req)
-	var rb []byte
-	if req.Body != nil {
-		var err error
-		rb, err = io.ReadAll(io.LimitReader(req.Body, int64(cap)+1))
+	if req.Body != nil && req.Body != http.NoBody {
+		sample, trunc, whole, err := peekBody(req.Body, cap)
 		if err != nil {
 			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, err, begin)
 			return nil, err
 		}
-		_ = req.Body.Close()
-		trunc := len(rb) > cap
-		if trunc {
-			rb = rb[:cap]
-		}
-		req.Body = io.NopCloser(bytes.NewReader(rb))
-		input["body"] = redactLoggedBody(rb, cap)
+		// Do not mutate the caller's request; ContentLength stays as declared.
+		req = req.Clone(req.Context())
+		req.Body = whole
+		input["body"] = redactLoggedBody(sample, cap)
 		input["body_truncated"] = trunc
 	} else {
 		input["body"] = redactLoggedBody(nil, cap)
@@ -100,20 +117,14 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin ti
 		return resp, err
 	}
 	if resp != nil && resp.Body != nil {
-		b, rerr := io.ReadAll(io.LimitReader(resp.Body, int64(cap)+1))
+		sample, trunc, whole, rerr := peekBody(resp.Body, cap)
 		if rerr != nil {
-			_ = resp.Body.Close()
 			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, rerr, begin)
 			return resp, rerr
 		}
-		_ = resp.Body.Close()
-		trunc := len(b) > cap
-		if trunc {
-			b = b[:cap]
-		}
-		resp.Body = io.NopCloser(bytes.NewReader(b))
+		resp.Body = whole
 		log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{
-			"body":           redactLoggedBody(b, cap),
+			"body":           redactLoggedBody(sample, cap),
 			"body_truncated": trunc,
 			"status":         resp.StatusCode,
 		}, begin)
@@ -146,23 +157,23 @@ func requestLogMeta(req *http.Request) map[string]any {
 	return m
 }
 
-var sensitiveQueryKeys = map[string]struct{}{
-	"access_token": {}, "token": {}, "key": {}, "secret": {}, "password": {}, "refresh_token": {},
-}
+// legacySensitiveQueryKeys are exact-name keys that predate the shared redactor
+// and are too generic to be substring rules ("key"), plus the mini program
+// login code.
+var legacySensitiveQueryKeys = map[string]struct{}{"key": {}, "js_code": {}}
 
 // redactQuery masks sensitive query values regardless of body logging mode.
+// It uses the same rules as the body redactor (substring and whole-key lists in
+// go-logging, including client_secret, api_key and code) plus legacySensitiveQueryKeys.
 func redactQuery(q url.Values) url.Values {
 	if q == nil {
 		return nil
 	}
-	out := make(url.Values, len(q))
-	for k, vs := range q {
-		lk := strings.ToLower(k)
-		if _, bad := sensitiveQueryKeys[lk]; bad {
+	out := bodyRedactor.RedactQuery(q)
+	for k := range out {
+		if _, bad := legacySensitiveQueryKeys[strings.ToLower(k)]; bad {
 			out[k] = []string{"***"}
-			continue
 		}
-		out[k] = vs
 	}
 	return out
 }

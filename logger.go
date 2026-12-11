@@ -20,16 +20,14 @@ type defaultLogger struct{}
 func (defaultLogger) Info(ctx context.Context, message string, request, response any, start time.Time) {
 	st := start
 	logging.FromContext(ctx).Info(message, request, response, logging.AttrOption{
-		StartTime:     &st,
-		EncryptStatus: logging.EncryptStatusDefault,
+		StartTime: &st,
 	})
 }
 
 func (defaultLogger) ErrorL(ctx context.Context, message string, request, response any, start time.Time) {
 	st := start
 	logging.FromContext(ctx).ErrorL(message, request, response, logging.AttrOption{
-		StartTime:     &st,
-		EncryptStatus: logging.EncryptStatusDefault,
+		StartTime: &st,
 	})
 }
 

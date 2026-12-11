@@ -7,7 +7,7 @@ HTTP client with structured outbound request logging, built for use with [go-log
 ## Install
 
 ```bash
-go get github.com/andywang2011/go-httplib@v0.1.0
+go get github.com/andywang2011/go-httplib@latest
 ```
 
 ## Quick start

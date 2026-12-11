@@ -3,6 +3,25 @@
 
 ## [Unreleased]
 
+### Security
+
+- The safe client also blocks `0.0.0.0/8` and `255.255.255.255` (P2 B14).
+- The `js_code` query parameter is redacted in request logs (P2 B38).
+
+### Changed
+
+- Outbound log lines no longer set `AttrOption.EncryptStatus` (removed from go-logging).
+
+### Fixed
+
+- Body logging (`WithMaxBodyLogBytes`, `NewDebugTransport`) no longer alters traffic (S-067). Only a sample of at most N bytes is copied for the log; the request is sent and the response is returned in full, `ContentLength` is unchanged, and the caller's `*http.Request` is no longer mutated. Previously a body larger than the limit was cut to N bytes, so the client failed with `http: ContentLength=16 with Body length 4` or the caller received a truncated response. `body_truncated` still reports that the log sample is shorter than the body.
+
+### Security
+
+- Minimum Go version is now 1.27.4 (GO-2026-6859, `net/http` `MaxBytesReader` crash).
+- `SafeTransport` / `NewSafeClient` no longer use a proxy (including `HTTP_PROXY` / `HTTPS_PROXY`): through a proxy the dial-time IP check never saw the target. Deployments that must go through an egress proxy set the new `SafeConfig.AllowProxy`.
+- Query-string redaction in request logs now uses the same rules as the go-logging body redactor (S-047): `client_secret`, `api_key`, `code` and every other default sensitive field are masked, case-insensitively. Requires the go-logging release that adds `DefaultRedactor.RedactQuery`.
+
 ## [0.2.2] - 2026-11-30
 
 

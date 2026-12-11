@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -15,9 +16,8 @@ import (
 
 func TestMain(m *testing.M) {
 	if err := logging.SetupFromConfig(logging.Config{
-		Output:      logging.OutputStd,
-		AESDisabled: true,
-		AsyncSync:   true,
+		Output:    logging.OutputStd,
+		AsyncSync: true,
 	}); err != nil {
 		panic(err)
 	}
@@ -263,4 +263,37 @@ func TestRoundTrip_WithLoggingContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
+}
+
+// S-047: OAuth client_secret / code and api_key travel in the query string and
+// must not reach the log line, in either logging mode.
+func TestRequestLogMeta_RedactsOAuthQuery(t *testing.T) {
+	req, err := http.NewRequest(http.MethodGet,
+		"https://example.test/oauth?client_secret=SUPERSECRET&code=AUTHCODE&api_key=APIKEY123&key=KEYVAL&refresh_token=RT&state=keepme", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := fmt.Sprint(requestLogMeta(req)["query"])
+	for _, leaked := range []string{"SUPERSECRET", "AUTHCODE", "APIKEY123", "KEYVAL", "RT"} {
+		if strings.Contains(raw, leaked) {
+			t.Errorf("%q leaked into log query: %s", leaked, raw)
+		}
+	}
+	if !strings.Contains(raw, "keepme") {
+		t.Errorf("innocent query missing: %s", raw)
+	}
+}
+
+func TestRedactQuery_CaseInsensitiveAndNoMutation(t *testing.T) {
+	q := url.Values{"Client_Secret": {"s"}, "CODE": {"c"}, "page": {"1"}}
+	r := redactQuery(q)
+	if r.Get("Client_Secret") != "***" || r.Get("CODE") != "***" {
+		t.Fatalf("not redacted: %v", r)
+	}
+	if r.Get("page") != "1" {
+		t.Fatalf("innocent query modified: %v", r)
+	}
+	if q.Get("CODE") != "c" {
+		t.Fatalf("input mutated: %v", q)
+	}
 }
