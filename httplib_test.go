@@ -84,7 +84,7 @@ func TestRoundTrip_Integration(t *testing.T) {
 	defer srv.Close()
 
 	client := NewClient(WithTimeout(time.Second))
-	req, _ := http.NewRequest("GET", srv.URL, nil)
+	req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
 	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatalf("Do err = %v", err)

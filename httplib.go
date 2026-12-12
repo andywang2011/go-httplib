@@ -94,10 +94,10 @@ func peekBody(body io.ReadCloser, n int) (sample []byte, truncated bool, whole i
 }
 
 func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin time.Time) (*http.Response, error) {
-	cap := t.maxBodyLogBytes
+	limit := t.maxBodyLogBytes
 	input := requestLogMeta(req)
 	if req.Body != nil && req.Body != http.NoBody {
-		sample, trunc, whole, err := peekBody(req.Body, cap)
+		sample, trunc, whole, err := peekBody(req.Body, limit)
 		if err != nil {
 			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, err, begin)
 			return nil, err
@@ -105,10 +105,10 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin ti
 		// Do not mutate the caller's request; ContentLength stays as declared.
 		req = req.Clone(req.Context())
 		req.Body = whole
-		input["body"] = redactLoggedBody(sample, cap)
+		input["body"] = redactLoggedBody(sample, limit)
 		input["body_truncated"] = trunc
 	} else {
-		input["body"] = redactLoggedBody(nil, cap)
+		input["body"] = redactLoggedBody(nil, limit)
 	}
 
 	resp, err := t.base.RoundTrip(req)
@@ -117,14 +117,14 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin ti
 		return resp, err
 	}
 	if resp != nil && resp.Body != nil {
-		sample, trunc, whole, rerr := peekBody(resp.Body, cap)
+		sample, trunc, whole, rerr := peekBody(resp.Body, limit)
 		if rerr != nil {
 			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, rerr, begin)
 			return resp, rerr
 		}
 		resp.Body = whole
 		log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{
-			"body":           redactLoggedBody(sample, cap),
+			"body":           redactLoggedBody(sample, limit),
 			"body_truncated": trunc,
 			"status":         resp.StatusCode,
 		}, begin)
@@ -178,8 +178,8 @@ func redactQuery(q url.Values) url.Values {
 	return out
 }
 
-func redactLoggedBody(b []byte, cap int) string {
-	compressed := redact.Compress(b, cap)
+func redactLoggedBody(b []byte, limit int) string {
+	compressed := redact.Compress(b, limit)
 	return bodyRedactor.RedactJSONBody(compressed)
 }
 

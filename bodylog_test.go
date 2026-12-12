@@ -145,7 +145,7 @@ func (errReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 func TestBodyLog_ResponseBodyReadErrorIsLogged(t *testing.T) {
 	lg := &captureLogger{}
 	base := roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(errReader{})}, nil
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(errReader{})}, nil
 	})
 	rt := newLogTransport(base, 8, lg)
 	req, _ := http.NewRequest(http.MethodGet, "https://example.test/p", nil)
@@ -160,12 +160,12 @@ func TestBodyLog_ResponseBodyReadErrorIsLogged(t *testing.T) {
 func TestBodyLog_NilResponseBody(t *testing.T) {
 	lg := &captureLogger{}
 	base := roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 204, Header: http.Header{}}, nil
+		return &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{}}, nil
 	})
 	rt := newLogTransport(base, 8, lg)
 	req, _ := http.NewRequest(http.MethodGet, "https://example.test/p", nil)
 	resp, err := rt.RoundTrip(req)
-	if err != nil || resp.StatusCode != 204 {
+	if err != nil || resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("resp=%v err=%v", resp, err)
 	}
 	if len(lg.infos) != 1 {
