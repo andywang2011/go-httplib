@@ -19,9 +19,10 @@ fmt.Println(client.Timeout > 0)
 
 ## Examples
 
+Runnable examples are in the `example_test.go` files and render on pkg.go.dev; run them with:
+
 ```bash
 go test -run Example ./...
-cd go-httplib/examples/outbound && go run .
 ```
 
 ## License

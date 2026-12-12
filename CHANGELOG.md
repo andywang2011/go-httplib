@@ -1,7 +1,26 @@
 # Changelog
 
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.4.0] - 2026-12-12
+
+### Removed
+
+- The nested `examples` module (now an `Example` function in `example_*_test.go`).
+
+### Changed
+
+- Redaction helpers now come from `go-logging/redact` instead of the logging root package (needs the go-logging release that adds `redact`).
+- `go` directive raised to 1.27.5; `review_p2_test.go` renamed `security_regression_test.go`.
+
+### Removed
+
+- `CODE_OF_CONDUCT.md` and `CONTRIBUTING.md` from the repository.
 
 ## [0.3.0] - 2026-12-11
 
@@ -26,7 +45,6 @@
 
 ## [0.2.2] - 2026-11-30
 
-
 ### Added
 
 - `SafeTransport` / `NewSafeClient` / `WithSafeTransport` with optional host allowlist, post-DNS private/link-local/loopback/metadata IP blocking, and max-3 redirect re-validation.
@@ -42,12 +60,6 @@
 
 - When Transport is nil, clone `http.DefaultTransport` instead of sharing the global pointer.
 
-
-## [{ver}] - 2026-11-29
-
-### Added
-
-- AI agent scaffolding
 - Bump go-logging to v0.3.1. (CLAUDE.md, AGENTS.md, .claude skill, .agents, .cursor rule).
 
 ## [0.2.0] - 2026-11-07
@@ -67,12 +79,6 @@
 ### Changed
 
 - CI uses go-version-file; added race, staticcheck, govulncheck, golangci-lint (gosec).
-
-
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.1.0] - 2026-05-19
 

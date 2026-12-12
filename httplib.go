@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andywang2011/go-logging"
+	"github.com/andywang2011/go-logging/redact"
 )
 
 const (
@@ -151,8 +151,8 @@ func requestLogMeta(req *http.Request) map[string]any {
 		"method": req.Method,
 		"host":   req.URL.Scheme + "://" + req.URL.Host,
 		"path":   req.URL.Path,
-		"query":  logging.SpreadMaps(redactQuery(q)),
-		"header": logging.SpreadMaps(redactHeaders(req.Header)),
+		"query":  redact.SpreadMaps(redactQuery(q)),
+		"header": redact.SpreadMaps(redactHeaders(req.Header)),
 	}
 	return m
 }
@@ -179,11 +179,11 @@ func redactQuery(q url.Values) url.Values {
 }
 
 func redactLoggedBody(b []byte, cap int) string {
-	compressed := logging.Compress(b, cap)
+	compressed := redact.Compress(b, cap)
 	return bodyRedactor.RedactJSONBody(compressed)
 }
 
-var bodyRedactor = logging.NewDefaultRedactor()
+var bodyRedactor = redact.NewDefaultRedactor()
 
 func redactHeaders(h http.Header) http.Header {
 	if h == nil {

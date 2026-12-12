@@ -1,4 +1,4 @@
-github.com/andywang2011/go-logging v0.4.0 h1:YjXWwjvh7Mdxu5oD3S7W0MhaefFsOLaDXBio/O0NWvE=
-github.com/andywang2011/go-logging v0.4.0/go.mod h1:cNOFVz7JkLGn6c/OIjct1ZvYpCScXQ8HUCzT+Z3xAtk=
+github.com/andywang2011/go-logging v0.5.0 h1:3M7L6F6iRXDiK4vAgzVE+PoxqBcJf/8Jtwn/XfPvfz8=
+github.com/andywang2011/go-logging v0.5.0/go.mod h1:BniVeg/zrb0tqcbt0jNfdvS3gGARxRX8B/a5leA9g0U=
 gopkg.in/natefinch/lumberjack.v2 v2.2.1 h1:bBRl1b0OH9s/DuPhuXpNl+VtCaJXFZ5/uEFST95x9zc=
 gopkg.in/natefinch/lumberjack.v2 v2.2.1/go.mod h1:YD8tP3GAjkrDg1eZH7EGmyESg/lsYskCTPBJVb9jqSc=
