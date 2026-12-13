@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/andywang2011/go-logging/redact"
 )
@@ -17,6 +18,11 @@ const (
 	// DefaultMaxBodyLogBytes is the default body truncation limit when body logging is enabled.
 	DefaultMaxBodyLogBytes = 2000
 	defaultTimeout         = 3 * time.Second
+
+	// maxRedactParseBytes bounds how much of a body is buffered so it can be
+	// parsed and redacted as a whole before the log line is truncated. Bodies
+	// larger than this are not logged (only their absence is noted).
+	maxRedactParseBytes = 64 << 10
 )
 
 // Doer is implemented by http.Client for dependency injection and test doubles.
@@ -95,9 +101,10 @@ func peekBody(body io.ReadCloser, n int) (sample []byte, truncated bool, whole i
 
 func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin time.Time) (*http.Response, error) {
 	limit := t.maxBodyLogBytes
+	peekLimit := max(limit, maxRedactParseBytes)
 	input := requestLogMeta(req)
 	if req.Body != nil && req.Body != http.NoBody {
-		sample, trunc, whole, err := peekBody(req.Body, limit)
+		sample, tooBig, whole, err := peekBody(req.Body, peekLimit)
 		if err != nil {
 			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, err, begin)
 			return nil, err
@@ -105,10 +112,9 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin ti
 		// Do not mutate the caller's request; ContentLength stays as declared.
 		req = req.Clone(req.Context())
 		req.Body = whole
-		input["body"] = redactLoggedBody(sample, limit)
-		input["body_truncated"] = trunc
+		input["body"], input["body_truncated"] = redactLoggedBody(sample, tooBig, limit)
 	} else {
-		input["body"] = redactLoggedBody(nil, limit)
+		input["body"], _ = redactLoggedBody(nil, false, limit)
 	}
 
 	resp, err := t.base.RoundTrip(req)
@@ -117,14 +123,26 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin ti
 		return resp, err
 	}
 	if resp != nil && resp.Body != nil {
-		sample, trunc, whole, rerr := peekBody(resp.Body, limit)
+		if isStreamingResponse(resp) {
+			// Peeking would hold back the response until limit bytes arrive.
+			log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{
+				"body":           "[stream omitted]",
+				"body_truncated": true,
+				"status":         resp.StatusCode,
+			}, begin)
+			return resp, nil
+		}
+		sample, tooBig, whole, rerr := peekBody(resp.Body, peekLimit)
 		if rerr != nil {
+			// A RoundTripper must not return both a response and an error;
+			// peekBody has already closed the body.
 			log.ErrorL(req.Context(), "api log: "+logLabel(req), input, rerr, begin)
-			return resp, rerr
+			return nil, rerr
 		}
 		resp.Body = whole
+		body, trunc := redactLoggedBody(sample, tooBig, limit)
 		log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{
-			"body":           redactLoggedBody(sample, limit),
+			"body":           body,
 			"body_truncated": trunc,
 			"status":         resp.StatusCode,
 		}, begin)
@@ -132,6 +150,11 @@ func (t *transport) roundTripWithBodyLog(req *http.Request, log Logger, begin ti
 	}
 	log.Info(req.Context(), "api log: "+logLabel(req), input, map[string]any{"status": resp.StatusCode}, begin)
 	return resp, nil
+}
+
+// isStreamingResponse reports responses that must not be buffered for logging.
+func isStreamingResponse(resp *http.Response) bool {
+	return strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")
 }
 
 func logLabel(req *http.Request) string {
@@ -178,9 +201,33 @@ func redactQuery(q url.Values) url.Values {
 	return out
 }
 
-func redactLoggedBody(b []byte, limit int) string {
-	compressed := redact.Compress(b, limit)
-	return bodyRedactor.RedactJSONBody(compressed)
+// redactLoggedBody redacts the whole body first and only then truncates the
+// result to limit bytes, so a body longer than the log limit is still parsed as
+// JSON and its secrets masked. tooBig means the body exceeded the parse cap and
+// sample is only its beginning; such bodies are not logged. The bool result
+// reports whether the logged text is shorter than the body.
+func redactLoggedBody(sample []byte, tooBig bool, limit int) (string, bool) {
+	if tooBig {
+		return fmt.Sprintf("[body larger than %d bytes omitted]", maxRedactParseBytes), true
+	}
+	out := bodyRedactor.RedactJSONBody(string(sample))
+	if len(sample) <= limit && len(out) <= limit {
+		return out, false
+	}
+	return truncateLog(out, limit), true
+}
+
+// truncateLog keeps at most limit bytes of s (cut on a rune boundary) and notes
+// how much was dropped.
+func truncateLog(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return fmt.Sprintf("%s***truncated{%d}***", s[:cut], len(s)-cut)
 }
 
 var bodyRedactor = redact.NewDefaultRedactor()
@@ -285,7 +332,7 @@ func NewClientFromConfig(cfg ClientConfig) *Client {
 		opts = append(opts, WithTimeout(cfg.Timeout))
 	}
 	if cfg.Transport != nil {
-		opts = append(opts, withRoundTripper(cfg.Transport))
+		opts = append(opts, WithRoundTripper(cfg.Transport))
 	}
 	if cfg.MaxBodyLogBytes > 0 {
 		opts = append(opts, WithMaxBodyLogBytes(cfg.MaxBodyLogBytes))
@@ -308,6 +355,9 @@ func NewTransport(tsp http.RoundTripper) http.RoundTripper {
 }
 
 // NewDebugTransport wraps tsp with truncated request/response body logging (maxBodyBytes, or DefaultMaxBodyLogBytes when <=0).
+// Bodies are buffered up to 64 KiB (or maxBodyBytes if larger) before being
+// redacted, so the response is held back until that much has arrived or the body
+// ends. text/event-stream responses are not buffered. Use for debugging only.
 func NewDebugTransport(tsp http.RoundTripper, maxBodyBytes int) http.RoundTripper {
 	if tsp == nil {
 		tsp = defaultBaseTransport()
@@ -340,7 +390,11 @@ func WithTransport(t *http.Transport) Option {
 	}
 }
 
-func withRoundTripper(t http.RoundTripper) Option {
+// WithRoundTripper sets any http.RoundTripper as the base wrapped by the
+// logging transport. Unlike WithTransport it accepts custom transports (e.g. an
+// OAuth2 or tracing round tripper). SafeTransport only guards dials when the
+// base is an *http.Transport.
+func WithRoundTripper(t http.RoundTripper) Option {
 	return func(s *clientSettings) {
 		if t != nil {
 			s.transport = t

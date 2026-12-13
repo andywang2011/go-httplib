@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -37,6 +38,11 @@ type safeTransport struct {
 	base   http.RoundTripper
 	cfg    SafeConfig
 	lookup func(ctx context.Context, host string) ([]net.IPAddr, error)
+	// dialGuarded is true when every connection is opened through the wrapped
+	// DialContext, which re-resolves and re-checks the target. validateURL then
+	// skips its own DNS lookup: it would only repeat the dial-time check, once
+	// per request instead of once per connection.
+	dialGuarded bool
 }
 
 // NewSafeTransport wraps base with SSRF checks (host allowlist, blocked IP ranges after DNS).
@@ -67,6 +73,9 @@ func NewSafeTransport(base http.RoundTripper, cfg SafeConfig) http.RoundTripper 
 		}
 		cloned.DialContext = st.wrapDialContext(parent)
 		st.base = cloned
+		// With a proxy the dial only sees the proxy address, so the target
+		// must still be resolved and checked up front.
+		st.dialGuarded = !cfg.AllowProxy
 	}
 	return st
 }
@@ -109,6 +118,9 @@ func (t *safeTransport) validateURL(ctx context.Context, u *url.URL) error {
 		}
 		return nil
 	}
+	if t.dialGuarded {
+		return nil
+	}
 	addrs, err := t.lookup(ctx, host)
 	if err != nil {
 		return fmt.Errorf("httplib: resolve %q: %w", host, err)
@@ -134,6 +146,32 @@ func hostAllowed(allowlist []string, host string) bool {
 	return false
 }
 
+// blockedPrefixes are ranges that net.IP's classifiers do not cover: reserved,
+// documentation and benchmarking space, and IPv6 forms that embed an IPv4
+// address (NAT64, 6to4, Teredo, IPv4-compatible) and so could reach an internal
+// IPv4 host through a translator.
+var blockedPrefixes = func() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range []string{
+		"192.0.0.0/24",    // IETF protocol assignments
+		"192.0.2.0/24",    // TEST-NET-1
+		"198.18.0.0/15",   // benchmarking
+		"198.51.100.0/24", // TEST-NET-2
+		"203.0.113.0/24",  // TEST-NET-3
+		"240.0.0.0/4",     // reserved
+		"::/96",           // IPv4-compatible (deprecated)
+		"64:ff9b::/96",    // NAT64
+		"64:ff9b:1::/48",  // local-use NAT64
+		"100::/64",        // discard-only
+		"2001::/32",       // Teredo
+		"2001:db8::/32",   // documentation
+		"2002::/16",       // 6to4
+	} {
+		out = append(out, netip.MustParsePrefix(s))
+	}
+	return out
+}()
+
 // isBlockedIP reports whether ip is unsuitable for outbound SSRF-safe dialing.
 func isBlockedIP(ip net.IP) bool {
 	if ip == nil {
@@ -147,6 +185,14 @@ func isBlockedIP(ip net.IP) bool {
 		// CGNAT / shared address space (RFC 6598)
 		if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
 			return true
+		}
+	}
+	if addr, ok := netip.AddrFromSlice(ip); ok {
+		addr = addr.Unmap()
+		for _, p := range blockedPrefixes {
+			if p.Contains(addr) {
+				return true
+			}
 		}
 	}
 	return ip.IsLoopback() ||
@@ -174,14 +220,16 @@ func (t *safeTransport) wrapDialContext(parent func(ctx context.Context, network
 			if lerr != nil {
 				return nil, fmt.Errorf("httplib: resolve %q: %w", host, lerr)
 			}
+			if len(addrs) == 0 {
+				return nil, fmt.Errorf("httplib: no addresses for host %q", host)
+			}
+			// Reject the host when any answer is blocked, as validateURL does:
+			// a name that also resolves to an internal address is hostile.
 			for _, a := range addrs {
 				if isBlockedIP(a.IP) {
-					continue
+					return nil, fmt.Errorf("httplib: blocked address %s for host %q", a.IP, host)
 				}
 				candidates = append(candidates, a.IP)
-			}
-			if len(candidates) == 0 {
-				return nil, fmt.Errorf("httplib: no safe addresses for host %q", host)
 			}
 		}
 		var last error

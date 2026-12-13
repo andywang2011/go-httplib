@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `SafeConfig`: more address ranges are blocked: reserved and documentation space (`192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `240.0.0.0/4`) and IPv6 forms that embed an IPv4 address (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, `100::/64`, `2001:db8::/32`). Through a NAT64 or 6to4 gateway these could reach internal IPv4 hosts.
+- The dial-time check now rejects a host when **any** resolved address is blocked, matching the pre-check. Before, a name that answered with both a public and an internal address was dialed on the public one.
+
+### Fixed
+
+- Body logging redacts the whole body first and truncates afterwards. Before, truncation cut the JSON in the middle, so the redactor could not parse it and every body longer than the log limit was logged as `[non-json body omitted]`. Bodies are buffered up to 64 KiB (or the limit if larger) for this; bigger bodies are reported as not logged. Logs still hold at most `MaxBodyLogBytes` bytes, cut on a rune boundary, with a `***truncated{N}***` marker.
+- A response body read error in the debug transport no longer returns both a response and an error (a `RoundTripper` contract violation that made `net/http` log "RoundTripper returned a response & error" and drop the response).
+- `text/event-stream` responses are not buffered by body logging, which used to hold the response headers back until `MaxBodyLogBytes` arrived.
+
+### Performance
+
+- `SafeTransport` no longer resolves DNS on every request when it owns the dial (an `*http.Transport` base without `AllowProxy`): the dial guard already checks each connection, so the request-time lookup only doubled the DNS traffic. With `AllowProxy` or a non-`*http.Transport` base the up-front check is unchanged.
+
+### Added
+
+- `WithRoundTripper(http.RoundTripper)`: accepts any base transport (it was only reachable through `ClientConfig.Transport`). `SafeTransport` guards dials only for an `*http.Transport` base.
+
+### Changed
+
+- Documented: request paths are logged verbatim (do not put secrets in paths), the client has no response size limit (callers apply `io.LimitReader`), and each client owns its connection pool (build one and reuse it).
+
 ## [0.4.1] - 2026-12-12
 
 ## [0.4.0] - 2026-12-12
