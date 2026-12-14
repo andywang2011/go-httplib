@@ -2,6 +2,7 @@ package httplib
 
 import (
 	"bytes"
+	"crypto/tls"
 	"io"
 	"net"
 	"net/http"
@@ -131,6 +132,23 @@ func logLabel(req *http.Request) string {
 
 // cloneDefaultTransport returns an independent copy of http.DefaultTransport when possible.
 func cloneDefaultTransport() *http.Transport {
+	t := newDefaultTransport()
+	if t.TLSClientConfig == nil {
+		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	} else if t.TLSClientConfig.MinVersion < tls.VersionTLS12 {
+		t.TLSClientConfig.MinVersion = tls.VersionTLS12
+	}
+	// The stdlib default keeps 2 idle connections per host, which makes a service
+	// that talks to a few APIs reconnect (and re-handshake) under load.
+	if t.MaxIdleConnsPerHost < defaultMaxIdleConnsPerHost {
+		t.MaxIdleConnsPerHost = defaultMaxIdleConnsPerHost
+	}
+	return t
+}
+
+const defaultMaxIdleConnsPerHost = 32
+
+func newDefaultTransport() *http.Transport {
 	if dt, ok := http.DefaultTransport.(*http.Transport); ok {
 		return dt.Clone()
 	}

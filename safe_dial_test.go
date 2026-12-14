@@ -2,6 +2,7 @@ package httplib
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -81,14 +82,14 @@ func TestSafeClient_MixedAnswersRejectedAtDial(t *testing.T) {
 	defer srv.Close()
 	res := &countingResolver{addrs: []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}, {IP: net.ParseIP("127.0.0.1")}}}
 	client := NewSafeClient(SafeConfig{Resolver: res}, WithTimeout(time.Second), WithLogger(nopLogger{}))
-	if _, err := client.Get("http://rebind.example/"); err == nil || !strings.Contains(err.Error(), "blocked address 127.0.0.1") {
-		t.Fatalf("err = %v, want blocked 127.0.0.1", err)
+	if _, err := client.Get("http://rebind.example/"); err == nil || !errors.Is(err, ErrBlockedAddress) || strings.Contains(err.Error(), "127.0.0.1") {
+		t.Fatalf("err = %v, want ErrBlockedAddress without the resolved address", err)
 	}
 }
 
 func TestBodyLog_ResponseReadErrorReturnsNoResponse(t *testing.T) {
 	base := roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(errReader{})}, nil
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(errReader{})}, nil
 	})
 	rt := newLogTransport(base, 8, &captureLogger{})
 	req, _ := http.NewRequest(http.MethodGet, "https://example.test/", nil)
@@ -175,7 +176,7 @@ func TestWithRoundTripper_UsedAsBase(t *testing.T) {
 	var hit atomic.Bool
 	base := roundTripFunc(func(*http.Request) (*http.Response, error) {
 		hit.Store(true)
-		return &http.Response{StatusCode: 204, Header: http.Header{}, Body: http.NoBody}, nil
+		return &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{}, Body: http.NoBody}, nil
 	})
 	client := NewClient(WithRoundTripper(base), WithLogger(nopLogger{}))
 	resp, err := client.Get("https://example.test/")

@@ -2,6 +2,7 @@ package httplib
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -12,6 +13,21 @@ import (
 )
 
 const defaultMaxRedirects = 3
+
+var (
+	// ErrBlockedAddress is returned when a request target is, or resolves to, a
+	// loopback, private, link-local or otherwise reserved address. The message
+	// names the host, never the resolved address, so internal topology does not
+	// leak into logs or API responses.
+	ErrBlockedAddress = errors.New("httplib: blocked address")
+	// ErrHostNotAllowed is returned when SafeConfig.AllowedHosts does not list the host.
+	ErrHostNotAllowed = errors.New("httplib: host not in allowlist")
+	// ErrUnsafeScheme is returned for a URL scheme other than http and https, and
+	// for a redirect from https to http.
+	ErrUnsafeScheme = errors.New("httplib: unsafe URL scheme")
+	// ErrTooManyRedirects is returned when a redirect chain exceeds SafeConfig.MaxRedirects.
+	ErrTooManyRedirects = errors.New("httplib: too many redirects")
+)
 
 // HostResolver resolves hostnames to IP addresses. Used by SafeTransport; nil uses net.DefaultResolver.
 type HostResolver interface {
@@ -105,16 +121,19 @@ func (t *safeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func (t *safeTransport) validateURL(ctx context.Context, u *url.URL) error {
+	if sc := strings.ToLower(u.Scheme); sc != "http" && sc != "https" {
+		return fmt.Errorf("%w: %q", ErrUnsafeScheme, u.Scheme)
+	}
 	host := u.Hostname()
 	if host == "" {
 		return fmt.Errorf("httplib: empty host")
 	}
 	if len(t.cfg.AllowedHosts) > 0 && !hostAllowed(t.cfg.AllowedHosts, host) {
-		return fmt.Errorf("httplib: host %q not in allowlist", host)
+		return fmt.Errorf("%w: %q", ErrHostNotAllowed, host)
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		if isBlockedIP(ip) {
-			return fmt.Errorf("httplib: blocked address %s", ip)
+			return fmt.Errorf("%w: %q", ErrBlockedAddress, host)
 		}
 		return nil
 	}
@@ -130,7 +149,7 @@ func (t *safeTransport) validateURL(ctx context.Context, u *url.URL) error {
 	}
 	for _, a := range addrs {
 		if isBlockedIP(a.IP) {
-			return fmt.Errorf("httplib: blocked address %s for host %q", a.IP, host)
+			return fmt.Errorf("%w: host %q resolves to a reserved address", ErrBlockedAddress, host)
 		}
 	}
 	return nil
@@ -166,6 +185,8 @@ var blockedPrefixes = func() []netip.Prefix {
 		"2001::/32",       // Teredo
 		"2001:db8::/32",   // documentation
 		"2002::/16",       // 6to4
+		"fec0::/10",       // site-local (deprecated)
+		"192.88.99.0/24",  // 6to4 relay anycast (deprecated)
 	} {
 		out = append(out, netip.MustParsePrefix(s))
 	}
@@ -212,7 +233,7 @@ func (t *safeTransport) wrapDialContext(parent func(ctx context.Context, network
 		var candidates []net.IP
 		if ip := net.ParseIP(host); ip != nil {
 			if isBlockedIP(ip) {
-				return nil, fmt.Errorf("httplib: blocked address %s", ip)
+				return nil, fmt.Errorf("%w: %q", ErrBlockedAddress, host)
 			}
 			candidates = []net.IP{ip}
 		} else {
@@ -227,7 +248,7 @@ func (t *safeTransport) wrapDialContext(parent func(ctx context.Context, network
 			// a name that also resolves to an internal address is hostile.
 			for _, a := range addrs {
 				if isBlockedIP(a.IP) {
-					return nil, fmt.Errorf("httplib: blocked address %s for host %q", a.IP, host)
+					return nil, fmt.Errorf("%w: host %q resolves to a reserved address", ErrBlockedAddress, host)
 				}
 				candidates = append(candidates, a.IP)
 			}
@@ -250,10 +271,14 @@ func (t *safeTransport) wrapDialContext(parent func(ctx context.Context, network
 func (t *safeTransport) checkRedirect(maxRedirects int) func(req *http.Request, via []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= maxRedirects {
-			return fmt.Errorf("httplib: stopped after %d redirects", maxRedirects)
+			return fmt.Errorf("%w: stopped after %d", ErrTooManyRedirects, maxRedirects)
 		}
 		if req == nil || req.URL == nil {
 			return fmt.Errorf("httplib: nil redirect URL")
+		}
+		if n := len(via); n > 0 && via[n-1].URL != nil &&
+			strings.EqualFold(via[n-1].URL.Scheme, "https") && strings.EqualFold(req.URL.Scheme, "http") {
+			return fmt.Errorf("%w: redirect from https to http", ErrUnsafeScheme)
 		}
 		return t.validateURL(req.Context(), req.URL)
 	}

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `ReadBody(r, limit)` and `ErrBodyTooLarge`: bounded read of a response body.
+- Sentinel errors `ErrBlockedAddress`, `ErrHostNotAllowed`, `ErrUnsafeScheme`, `ErrTooManyRedirects` for `errors.Is`.
+
+### Security
+
+- `SafeTransport` / `NewSafeClient` accept only `http` and `https` URLs and refuse a redirect from https to http.
+- SSRF errors no longer contain the resolved IP address (internal topology); they name the host the caller asked for.
+- Also blocked: `fec0::/10` and `192.88.99.0/24`.
+- Default transports set `TLSClientConfig.MinVersion` to TLS 1.2 and `MaxIdleConnsPerHost` to 32 (was 2: reconnects and handshakes under load).
+
 ### Security
 
 - `SafeConfig`: more address ranges are blocked: reserved and documentation space (`192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `240.0.0.0/4`) and IPv6 forms that embed an IPv4 address (NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96`, `100::/64`, `2001:db8::/32`). Through a NAT64 or 6to4 gateway these could reach internal IPv4 hosts.
