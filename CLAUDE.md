@@ -6,8 +6,8 @@
 ## 定位
 
 - 独立 module `github.com/andywang2011/go-httplib`：带可观测性的出站 HTTP 客户端。
-- 依赖 **go-logging**（上层）；被 go-alipay / go-aliyun / go-okta / go-tavily / go-wechat 及 demo-* 依赖。改前先查调用方。
-- 已发布 v0.2.0。
+- 依赖 **go-logging**；被 go-alibaba / go-wechat / go-oidc 及应用依赖。改前先查调用方。
+- 版本以 `git tag` / CHANGELOG 为准。
 
 ## Commands
 
@@ -37,7 +37,7 @@ go doc .
 - 文件边界（详见 [../docs/GO_LIBS.md](../docs/GO_LIBS.md) “File boundaries”）：`client.go` 构造器、`config.go` 选项与 ClientConfig、`transport.go` 日志 RoundTripper、`redact.go` 日志脱敏、`safe.go` SSRF；新增代码按职责放对文件，不要堆回单一文件；入参/出参类型跟着功能文件走，不建公共 `types.go`。
 
 - 公共 API 破坏性变更 → CHANGELOG + major；行为变更 → CHANGELOG + 提醒人打 tag；不碰应用侧 go.mod、不加 replace。
-- 改了 go-httplib 对外行为要同步评估 go-alipay 等 5 个上层 SDK 的影响。
+- 改了 go-httplib 对外行为要同步评估 go-alibaba、go-wechat、go-oidc 等上层库 的影响。
 - README 仅四段；Quick start 与 `example_test.go` 逐字一致；导出标识符英文 godoc。
 - 测试：httptest 覆盖成功/超时/非 2xx/body 截断/未初始化 logging 静默路径。
 

@@ -17,7 +17,7 @@ description: >-
 - 保持行为契约：默认只打元数据；body 日志显式 debug+截断；未初始化 logging 时请求仍成功、日志静默。
 - 构造必须带超时；body 有上限（默认 4 MiB）；无 Fatal/panic 路径。
 - API 破坏性变更 → CHANGELOG + major；改完提醒人打 tag；不碰应用侧 go.mod。
-- 上层 go-alipay / go-aliyun / go-okta / go-tavily / go-wechat 依赖，改动先查影响。
+- 上层 go-alibaba / go-wechat / go-oidc 依赖，改动先查影响。
 
 ## 流程
 
