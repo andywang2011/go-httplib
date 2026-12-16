@@ -9,7 +9,7 @@ description: >-
 
 # go-httplib 库开发
 
-事实以 [CLAUDE.md](../../../CLAUDE.md) 为单一事实源；通用规范见 [docs/GO_LIBS.md](../../../../docs/GO_LIBS.md)。
+事实以 [CLAUDE.md](../../../CLAUDE.md) 为单一事实源；通用规范见 `docs/GO_LIBS.md`。
 
 ## Hard rules
 

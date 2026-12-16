@@ -1,7 +1,7 @@
 # go-httplib AI 开发上下文
 
 > 单一事实源（中文）。`AGENTS.md` 是指向本文件的符号链接。
-> monorepo 规则见 [../AGENTS.md](../AGENTS.md)；建库/发布规范见 [../docs/GO_LIBS.md](../docs/GO_LIBS.md)；职责索引见 [../GO_MODULES.md](../GO_MODULES.md)。
+> 下列文件在上游 monorepo 里，不随本仓库发布：仓库总规则（monorepo 根 `AGENTS.md`）、建库/发布规范（`docs/GO_LIBS.md`）、职责索引（`GO_MODULES.md`）。
 
 ## 定位
 
@@ -34,7 +34,7 @@ go doc .
 - 不映射调用方业务错误码。
 
 ## 改库规则
-- 文件边界（详见 [../docs/GO_LIBS.md](../docs/GO_LIBS.md) “File boundaries”）：`client.go` 构造器、`config.go` 选项与 ClientConfig、`transport.go` 日志 RoundTripper、`redact.go` 日志脱敏、`safe.go` SSRF；新增代码按职责放对文件，不要堆回单一文件；入参/出参类型跟着功能文件走，不建公共 `types.go`。
+- 文件边界（详见 `docs/GO_LIBS.md` “File boundaries”）：`client.go` 构造器、`config.go` 选项与 ClientConfig、`transport.go` 日志 RoundTripper、`redact.go` 日志脱敏、`safe.go` SSRF；新增代码按职责放对文件，不要堆回单一文件；入参/出参类型跟着功能文件走，不建公共 `types.go`。
 
 - 公共 API 破坏性变更 → CHANGELOG + major；行为变更 → CHANGELOG + 提醒人打 tag；不碰应用侧 go.mod、不加 replace。
 - 改了 go-httplib 对外行为要同步评估 go-alibaba、go-wechat、go-oidc 等上层库 的影响。
@@ -43,4 +43,4 @@ go doc .
 
 ## 文档索引
 
-[doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go · [../docs/GO_LIBS.md](../docs/GO_LIBS.md)
+[doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go · `docs/GO_LIBS.md`

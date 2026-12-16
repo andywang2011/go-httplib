@@ -1,12 +1,12 @@
 ---
 description: go-httplib 库修改约定（出站 HTTP 客户端，5 个上层 SDK 依赖）
 globs:
-  - "go-httplib/**/*"
+  - "**/*"
 ---
 
 # go-httplib
 
-事实源 [CLAUDE.md](../../CLAUDE.md)；通用规范 [docs/GO_LIBS.md](../../../docs/GO_LIBS.md)。
+事实源 [CLAUDE.md](../../CLAUDE.md)；通用规范 `docs/GO_LIBS.md`。
 
 - 仅依赖 go-logging；被 go-alipay / go-aliyun / go-okta / go-tavily / go-wechat 依赖，改前查调用方。
 - 入口：`NewClient(...Option)` / `NewClientFromConfig` / `NewTransport` / `NewDebugTransport`。
