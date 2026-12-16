@@ -1,10 +1,10 @@
 # go-httplib AI development context
 
 > Single source of truth. `AGENTS.md` is a symlink to this file.
-> These files live in the upstream monorepo and are not published with this
-> repository: the repository-wide rules (monorepo root `AGENTS.md`), the library
-> authoring and release standard (`docs/GO_LIBS.md`), and the module index
-> (`GO_MODULES.md`).
+> This repository is self-contained: every rule that binds a change to it is in
+> this file, in [CONTRIBUTING.md](CONTRIBUTING.md) and in [doc.go](doc.go). The
+> monorepo this library is developed in holds a wider authoring standard and a
+> module index, but neither is published here and nothing here depends on them.
 
 ## Scope
 
@@ -38,7 +38,7 @@ Logging behaviour: **metadata only by default** (method, URL, headers, status). 
 
 ## Rules for changing this library
 
-- File boundaries (see `docs/GO_LIBS.md`, "File boundaries"): `client.go` the constructors; `config.go` the options and `ClientConfig`; `transport.go` the logging RoundTripper; `redact.go` log redaction; `safe.go` SSRF protection. Put new code in the file that owns its job rather than piling it back into one file; request and response types follow their feature file, so there is no shared `types.go`.
+- File boundaries (one file, one job): `client.go` the constructors; `config.go` the options and `ClientConfig`; `transport.go` the logging RoundTripper; `redact.go` log redaction; `safe.go` SSRF protection. Put new code in the file that owns its job rather than piling it back into one file; request and response types follow their feature file, so there is no shared `types.go`.
 - A breaking change to the public API → CHANGELOG plus a major version. A behaviour change → CHANGELOG, then ask the maintainer to tag. Do not touch the application side's `go.mod` and do not add a `replace`.
 - A change in outward behaviour must be assessed against the libraries above: go-alibaba, go-wechat and go-oidc.
 - The README has exactly four sections (Install / Quick start / Examples / License). The Quick start shows how an application actually calls the library and must contain no test scaffolding (no `httptest`, no fake server, no recorder); `example_test.go` carries the compiled proof, and the two no longer have to match word for word. Every exported identifier carries English godoc.
@@ -46,4 +46,4 @@ Logging behaviour: **metadata only by default** (method, URL, headers, status). 
 
 ## Document index
 
-[doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go · `docs/GO_LIBS.md`
+[doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go · [CONTRIBUTING.md](CONTRIBUTING.md)

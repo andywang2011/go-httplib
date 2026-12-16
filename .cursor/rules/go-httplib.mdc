@@ -6,7 +6,7 @@ globs:
 
 # go-httplib
 
-Source of truth: [CLAUDE.md](../../CLAUDE.md). General standard: `docs/GO_LIBS.md`.
+Source of truth: [CLAUDE.md](../../CLAUDE.md). Contributor rules: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 - Depends only on go-logging; go-alibaba, go-wechat and go-oidc depend on it, so check the callers before changing anything.
 - Entry points: `NewClient(...Option)`, `NewClientFromConfig`, `NewTransport`, `NewDebugTransport`.

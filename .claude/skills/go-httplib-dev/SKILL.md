@@ -9,8 +9,8 @@ description: >-
 
 # Working on the go-httplib library
 
-[CLAUDE.md](../../../CLAUDE.md) is the single source of truth; the general
-standard is `docs/GO_LIBS.md`.
+[CLAUDE.md](../../../CLAUDE.md) is the single source of truth; the
+contributor rules are in [CONTRIBUTING.md](../../../CONTRIBUTING.md).
 
 ## Hard rules
 
