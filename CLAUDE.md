@@ -1,13 +1,16 @@
-# go-httplib AI 开发上下文
+# go-httplib AI development context
 
-> 单一事实源（中文）。`AGENTS.md` 是指向本文件的符号链接。
-> 下列文件在上游 monorepo 里，不随本仓库发布：仓库总规则（monorepo 根 `AGENTS.md`）、建库/发布规范（`docs/GO_LIBS.md`）、职责索引（`GO_MODULES.md`）。
+> Single source of truth. `AGENTS.md` is a symlink to this file.
+> These files live in the upstream monorepo and are not published with this
+> repository: the repository-wide rules (monorepo root `AGENTS.md`), the library
+> authoring and release standard (`docs/GO_LIBS.md`), and the module index
+> (`GO_MODULES.md`).
 
-## 定位
+## Scope
 
-- 独立 module `github.com/andywang2011/go-httplib`：带可观测性的出站 HTTP 客户端。
-- 依赖 **go-logging**；被 go-alibaba / go-wechat / go-oidc 及应用依赖。改前先查调用方。
-- 版本以 `git tag` / CHANGELOG 为准。
+- Standalone module `github.com/andywang2011/go-httplib`: an outbound HTTP client with observability built in.
+- Depends on **go-logging**. go-alibaba, go-wechat, go-oidc and the applications depend on it — check the callers before changing anything.
+- `git tag` and the CHANGELOG are authoritative for versions.
 
 ## Commands
 
@@ -16,31 +19,31 @@ go build ./... && go test ./...
 go doc .
 ```
 
-## API 概览（详见 doc.go / README）
+## API overview (see doc.go / README for detail)
 
-| 入口 | 说明 |
+| Entry point | Notes |
 |---|---|
-| `NewClient(options ...Option) *Client` | 函数式选项构造（`WithTimeout` 等） |
-| `NewClientFromConfig(cfg ClientConfig) *Client` | Config 结构构造 |
-| `NewTransport(tsp)` / `NewDebugTransport(tsp, maxBodyBytes)` | 可观测 RoundTripper，可包任意 transport |
+| `NewClient(options ...Option) *Client` | Functional-option constructor (`WithTimeout` and friends) |
+| `NewClientFromConfig(cfg ClientConfig) *Client` | Constructor from a Config struct |
+| `NewTransport(tsp)` / `NewDebugTransport(tsp, maxBodyBytes)` | Observable RoundTripper; can wrap any transport |
 
-日志行为：**默认只打元数据**（method / URL / headers / status）；body 日志需显式 debug + 截断（maxBodyBytes）；**未初始化 go-logging 时请求仍成功、日志静默丢弃**（不可破坏的行为契约）。
+Logging behaviour: **metadata only by default** (method, URL, headers, status). Body logging requires an explicit debug transport with a `maxBodyBytes` limit. **When go-logging has not been initialised the request still succeeds and the log is silently dropped** — an unbreakable behaviour contract.
 
-## 设计约束（doc.go 为事实源）
+## Design constraints (doc.go is the source of truth)
 
-- 无 viper / 不读环境变量 / 无 `log.Fatal` / 无包级单例。
-- 构造出的 client 必须带超时（Secure defaults：禁裸 `http.DefaultClient`）。
-- 请求/响应 body 有上限（`io.LimitReader`，默认 4 MiB 除非文档说明）。
-- 不映射调用方业务错误码。
+- No viper, no environment reads, no `log.Fatal`, no package-level singletons.
+- Every constructed client carries a timeout (secure default: a bare `http.DefaultClient` is forbidden).
+- Request and response bodies are bounded (`io.LimitReader`, 4 MiB unless documented otherwise).
+- The library does not map the caller's business error codes.
 
-## 改库规则
-- 文件边界（详见 `docs/GO_LIBS.md` “File boundaries”）：`client.go` 构造器、`config.go` 选项与 ClientConfig、`transport.go` 日志 RoundTripper、`redact.go` 日志脱敏、`safe.go` SSRF；新增代码按职责放对文件，不要堆回单一文件；入参/出参类型跟着功能文件走，不建公共 `types.go`。
+## Rules for changing this library
 
-- 公共 API 破坏性变更 → CHANGELOG + major；行为变更 → CHANGELOG + 提醒人打 tag；不碰应用侧 go.mod、不加 replace。
-- 改了 go-httplib 对外行为要同步评估 go-alibaba、go-wechat、go-oidc 等上层库 的影响。
-- README 仅四段；Quick start 与 `example_test.go` 逐字一致；导出标识符英文 godoc。
-- 测试：httptest 覆盖成功/超时/非 2xx/body 截断/未初始化 logging 静默路径。
+- File boundaries (see `docs/GO_LIBS.md`, "File boundaries"): `client.go` the constructors; `config.go` the options and `ClientConfig`; `transport.go` the logging RoundTripper; `redact.go` log redaction; `safe.go` SSRF protection. Put new code in the file that owns its job rather than piling it back into one file; request and response types follow their feature file, so there is no shared `types.go`.
+- A breaking change to the public API → CHANGELOG plus a major version. A behaviour change → CHANGELOG, then ask the maintainer to tag. Do not touch the application side's `go.mod` and do not add a `replace`.
+- A change in outward behaviour must be assessed against the libraries above: go-alibaba, go-wechat and go-oidc.
+- The README has exactly four sections; the Quick start stays word for word identical to `example_test.go`. Every exported identifier carries English godoc.
+- Tests: httptest coverage for success, timeout, non-2xx, body truncation, and the silent path when logging is uninitialised.
 
-## 文档索引
+## Document index
 
 [doc.go](doc.go) · [README.md](README.md) · [CHANGELOG.md](CHANGELOG.md) · example_test.go · `docs/GO_LIBS.md`

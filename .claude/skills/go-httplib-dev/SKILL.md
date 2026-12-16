@@ -7,29 +7,30 @@ description: >-
   defect is found while using it. Not for app-side HTTP usage.
 ---
 
-# go-httplib 库开发
+# Working on the go-httplib library
 
-事实以 [CLAUDE.md](../../../CLAUDE.md) 为单一事实源；通用规范见 `docs/GO_LIBS.md`。
+[CLAUDE.md](../../../CLAUDE.md) is the single source of truth; the general
+standard is `docs/GO_LIBS.md`.
 
 ## Hard rules
 
-- 依赖仅 go-logging（叶子之上第一层）；禁 import demo-* 或其他 go-*。
-- 保持行为契约：默认只打元数据；body 日志显式 debug+截断；未初始化 logging 时请求仍成功、日志静默。
-- 构造必须带超时；body 有上限（默认 4 MiB）；无 Fatal/panic 路径。
-- API 破坏性变更 → CHANGELOG + major；改完提醒人打 tag；不碰应用侧 go.mod。
-- 上层 go-alibaba / go-wechat / go-oidc 依赖，改动先查影响。
+- go-logging is the only dependency (this is the first layer above the leaf). Must not import demo-* or any other go-*.
+- Keep the behaviour contract: metadata only by default; body logging requires an explicit debug transport with truncation; when logging is uninitialised the request still succeeds and the log is silently dropped.
+- Every constructor carries a timeout; bodies are bounded (4 MiB by default); there is no Fatal or panic path.
+- A breaking API change → CHANGELOG plus a major version. Ask the maintainer to tag when done; do not touch the application side's `go.mod`.
+- go-alibaba, go-wechat and go-oidc sit above this library — check the impact before changing anything.
 
-## 流程
+## Procedure
 
-1. 读 [doc.go](../../../doc.go) + `go doc .`；确认改动范围。
-2. 实现 + httptest 用例（成功/超时/非 2xx/body 截断/logging 未初始化）。
-3. 同步 doc.go / example_test.go / README / CHANGELOG.md。
-4. `go build ./... && go test ./...`；失败只贴 error。
-5. 提醒人打 tag；列出受影响上层 SDK。
+1. Read [doc.go](../../../doc.go) and `go doc .`; settle the scope of the change.
+2. Implement, with httptest cases: success, timeout, non-2xx, body truncation, and uninitialised logging.
+3. Update `doc.go`, `example_test.go`, the README and `CHANGELOG.md` in step.
+4. Run `go build ./... && go test ./...`; on failure quote only the error.
+5. Ask the maintainer to tag, and list the downstream SDKs affected.
 
 ## Done checklist
 
-- [ ] 行为契约未破坏（有测试证明）
-- [ ] 超时与 body 上限仍在
-- [ ] CHANGELOG / example 已同步
-- [ ] 已提醒打 tag
+- [ ] The behaviour contract still holds, with a test that proves it
+- [ ] Timeouts and body limits are still in place
+- [ ] CHANGELOG and examples are in step
+- [ ] A tag has been requested

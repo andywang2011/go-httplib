@@ -1,15 +1,15 @@
 ---
-description: go-httplib 库修改约定（出站 HTTP 客户端，5 个上层 SDK 依赖）
+description: Conventions for changing the go-httplib library (outbound HTTP client; three upstream SDKs depend on it)
 globs:
   - "**/*"
 ---
 
 # go-httplib
 
-事实源 [CLAUDE.md](../../CLAUDE.md)；通用规范 `docs/GO_LIBS.md`。
+Source of truth: [CLAUDE.md](../../CLAUDE.md). General standard: `docs/GO_LIBS.md`.
 
-- 仅依赖 go-logging；被 go-alipay / go-aliyun / go-okta / go-tavily / go-wechat 依赖，改前查调用方。
-- 入口：`NewClient(...Option)` / `NewClientFromConfig` / `NewTransport` / `NewDebugTransport`。
-- 行为契约（不可破坏）：默认只打元数据；body 日志须显式 debug + maxBodyBytes 截断；未初始化 logging 时请求仍成功、日志静默。
-- 约束：构造带超时、body 上限默认 4 MiB、无 viper/环境变量/Fatal；不映射调用方业务错误码。
-- 变更流程：实现 → httptest 覆盖边界 → doc.go/example/README/CHANGELOG 同步 → 提醒人打 tag。
+- Depends only on go-logging; go-alibaba, go-wechat and go-oidc depend on it, so check the callers before changing anything.
+- Entry points: `NewClient(...Option)`, `NewClientFromConfig`, `NewTransport`, `NewDebugTransport`.
+- Behaviour contract (unbreakable): metadata only by default; body logging needs an explicit debug transport with a `maxBodyBytes` limit; when logging is uninitialised the request still succeeds and the log is silently dropped.
+- Constraints: constructors carry a timeout; bodies are bounded at 4 MiB by default; no viper, no environment reads, no Fatal; the caller's business error codes are not mapped here.
+- Change procedure: implement → cover the edges with httptest → keep `doc.go`, the example, the README and the CHANGELOG in step → ask the maintainer to tag.
